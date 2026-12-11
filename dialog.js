@@ -614,6 +614,17 @@ function setPreviewLevel(level) {
   drawPlan();
 }
 
+function canFullScreen() {
+  return document.fullscreenEnabled && typeof root.requestFullscreen === 'function';
+}
+
+function renderWindowToggle() {
+  const button = el('window-toggle');
+  if (document.fullscreenElement === root) button.textContent = 'Exit full screen';
+  else if (root.hasAttribute('data-expanded')) button.textContent = 'Restore view';
+  else button.textContent = canFullScreen() ? 'Full screen' : 'Expand view';
+}
+
 function canvasPosition(event) {
   const canvas = event.currentTarget;
   const { left, top, width, height } = canvas.getBoundingClientRect();
@@ -676,6 +687,29 @@ el('alignment').addEventListener('change', () => {
 el('zoom-in').addEventListener('click', () => setPreviewLevel(previewView.level + 1));
 el('zoom-out').addEventListener('click', () => setPreviewLevel(previewView.level - 1));
 el('zoom-fit').addEventListener('click', () => setPreviewLevel(0));
+el('window-toggle').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    if (document.fullscreenElement === root) {
+      await document.exitFullscreen().catch(() => {});
+    } else if (root.hasAttribute('data-expanded')) {
+      root.removeAttribute('data-expanded');
+    } else if (canFullScreen()) {
+      try {
+        await root.requestFullscreen();
+      } catch {
+        if (root.isConnected) root.setAttribute('data-expanded', '');
+      }
+    } else {
+      root.setAttribute('data-expanded', '');
+    }
+  } finally {
+    button.disabled = false;
+    renderWindowToggle();
+  }
+});
+root.addEventListener('fullscreenchange', renderWindowToggle);
 for (const button of el('plot-pan').querySelectorAll('button')) {
   button.addEventListener('click', () => {
     previewView.x += Number(button.dataset.panX) * 40 / previewView.scale;
@@ -880,14 +914,29 @@ el('jog').addEventListener('toggle', () => {
 
 const observer = new ResizeObserver(drawPlan);
 observer.observe(el('canvas'));
+const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+function syncTheme() {
+  const theme = document.body.classList;
+  const dark = theme.contains('theme-dark') || (!theme.contains('theme-light') && systemTheme.matches);
+  if (root.hasAttribute('data-dark') === dark) return;
+  root.toggleAttribute('data-dark', dark);
+  drawPlan();
+}
+const themeObserver = new MutationObserver(syncTheme);
+themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+systemTheme.addEventListener('change', syncTheme);
 const cleanup = new MutationObserver(() => {
   if (root.isConnected) return;
   observer.disconnect();
+  themeObserver.disconnect();
+  systemTheme.removeEventListener('change', syncTheme);
   cleanup.disconnect();
 });
 cleanup.observe(document.body, { childList: true, subtree: true });
+syncTheme();
 renderProfiles();
 renderUnits();
+renderWindowToggle();
 // Settings load before profile editing so a slow response cannot overwrite the form.
 for (const id of ['profiles', 'save', 'name', 'x', 'y']) el(id).disabled = true;
 for (const button of root.querySelectorAll('[data-units]')) button.disabled = true;

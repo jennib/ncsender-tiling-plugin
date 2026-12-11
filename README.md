@@ -18,7 +18,9 @@ Tile files use absolute millimeter coordinates, the source work offset number, a
 
 ## Register stock with the end mill
 
-Select **End mill registration** under **Alignment method**. Enter the first hole’s X and Y from the original CAM zero. Put all of the numbered holes in waste stock. The first hole must fit within the range shown so the next hole is reachable from the current setup. Enter the installed cutter diameter, a slightly larger slip-fit hole diameter, a shallow depth below the stock surface, and a feed suitable for both the plunge and the circular cut. Confirm the fit on scrap and use an end mill that can plunge to the specified depth.
+Select **End mill registration** under **Alignment method**, then click the blue strip on the toolpath preview to place the first hole. For a measured location, use **Enter coordinates manually** and measure from the original CAM zero. The blue strip shows machine reach. Check that every numbered hole lands in waste stock and clears the clamps and toolpath.
+
+Confirm the installed cutter diameter. The starting hole settings add 0.10 mm to the cutter diameter and use a 1 mm depth. When the source program contains a straight plunge, the plugin starts with its lowest plunge feed. Use **Adjust hole fit, depth, or feed** to change these values or to enter a feed when the source has none. Verify the slip fit on scrap and use an end mill that can plunge at the chosen depth and feed.
 
 1. **Set the first XY zero.** Clamp the stock along a fixed fence parallel to the slide axis. Locate the original CAM origin, jog to the first hole position and set the indicated work offset’s X0/Y0 there. Keep the source Z datum. Review the hole locations and confirm the setup in the guide.
 2. **Run the tile.** Download, inspect, and dry-run the indexed file before cutting. The first file mills holes for the first and second positions. Each subsequent file mills the next hole before the main cuts. When another tile remains, the file retracts, stops the spindle, and parks at X0/Y0.

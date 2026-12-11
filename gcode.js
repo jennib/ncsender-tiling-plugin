@@ -322,6 +322,10 @@ function planTiles(program, { axis, xMm, yMm, overlap, stockTop, registration })
   return { axis, widths, stockTop, tiles, seams, stride, program, registration: index };
 }
 
+function registrationLimits(axis, widths, overlap, radius) {
+  return Object.fromEntries(['x', 'y'].map(key => [key, [radius, (key === axis ? overlap : widths[key]) - radius]]));
+}
+
 function planRegistration({ x, y, cutter, diameter, depth, feed }, { axis, cross, widths, overlap, stockTop, tiles }) {
   check([x, y].every(value => Number.isFinite(value) && Math.abs(value) <= 1e8),
     'Enter the first registration hole’s X and Y from the original CAM zero.');
@@ -334,9 +338,11 @@ function planRegistration({ x, y, cutter, diameter, depth, feed }, { axis, cross
   check(Number.isFinite(feed) && feed <= 1e8 && Number(numberWord(feed)) > 0, 'Enter a positive registration cutting feed.');
   const first = { x, y };
   const offset = Object.fromEntries(['x', 'y'].map(key => [key, Number(numberWord(first[key] - tiles[0].origin[key]))]));
-  check(offset[axis] >= radius && offset[axis] + radius <= overlap,
+  const limits = registrationLimits(axis, widths, overlap, radius);
+  const fits = key => offset[key] >= limits[key][0] && offset[key] <= limits[key][1];
+  check(fits(axis),
     `The registration cutter path must fit within the shared ${axis.toUpperCase()} travel. Move the first hole inward or increase travel overlap.`);
-  check(offset[cross] >= radius && offset[cross] + radius <= widths[cross],
+  check(fits(cross),
     `The registration cutter path exceeds the usable ${cross.toUpperCase()} travel.`);
   const centers = tiles.map(({ origin }) => ({ x: origin.x + offset.x, y: origin.y + offset.y }));
   return { centers, offset, radius, z: stockTop - depth, feed };

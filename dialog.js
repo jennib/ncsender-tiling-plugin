@@ -5,7 +5,7 @@ const machine = { name: 'Sienci LongMill Mk2.5', xMm: 762, yMm: 762 };
 const newMachineValue = 'new';
 const inputs = {
   x: 762, y: 762, overlap: 25, stock: 0, clearance: NaN, 'seam-feed': NaN,
-  'hole-x': NaN, 'hole-y': NaN, cutter: 3.175, 'hole-diameter': NaN, 'hole-depth': NaN, 'hole-feed': NaN
+  'hole-x': NaN, 'hole-y': NaN, cutter: 3.175, 'hole-clearance': 0.1, 'hole-depth': 1, 'hole-feed': NaN
 };
 let settings = { machines: [machine], active: machine.name, units: 'mm' };
 let units = 'mm';
@@ -17,6 +17,7 @@ let plan = null;
 let selectedTile = null;
 let sourceRequest = 0;
 let registrationStep = null;
+let pickOnCanvas = null;
 const confirmedTiles = new Set();
 
 const isInches = () => units === 'in';
@@ -102,6 +103,7 @@ function invalidate() {
   confirmedTiles.clear();
   status('plan-message');
   status('export-message');
+  status('pick-message');
   renderPlan();
 }
 
@@ -136,6 +138,8 @@ async function loadSource(reader) {
     setInput('seam-feed', NaN);
     setInput('hole-x', NaN);
     setInput('hole-y', NaN);
+    setInput('hole-feed', program.sourcePlungeFeed ?? NaN);
+    el('hole-settings').open = !inBounds(inputs['hole-feed']);
     el('preview').disabled = false;
     renderPlan();
   } catch (error) {
@@ -191,24 +195,59 @@ function renderExport() {
   el('download-info').textContent = reason || tileFile(tile);
 }
 
-function renderRegistrationRange() {
+function registrationArea() {
+  if (!program || el('alignment').value !== 'end-mill') return null;
+  const axis = el('axis').value;
+  const cross = axis === 'x' ? 'y' : 'x';
+  const { min, max } = program.bounds;
+  const radius = Number(numberWord(inputs['hole-clearance'] / 2));
+  if (![inputs.x, inputs.y, radius].every(inBounds) || inputs.overlap >= inputs[axis] ||
+      !(inputs.overlap >= 2 * radius) || inputs[cross] < 2 * radius ||
+      max[axis] - min[axis] <= inputs[axis] || max[cross] - min[cross] > inputs[cross]) return null;
+
+  const limits = registrationLimits(axis, inputs, inputs.overlap, radius);
+  const low = { x: min.x + limits.x[0], y: min.y + limits.y[0] };
+  const high = { x: min.x + limits.x[1], y: min.y + limits.y[1] };
+  const shownHigh = { ...high };
+  const entered = inputs[`hole-${cross}`];
+  // Show room beside the toolpath without scaling the job to fill the entire machine bed.
+  shownHigh[cross] = Math.min(high[cross], Math.max(
+    max[cross] + Math.max(12, (max[cross] - min[cross]) * 0.08),
+    Number.isFinite(entered) ? Math.min(high[cross], entered) : low[cross]
+  ));
+  return { low, high, shownHigh, axis };
+}
+
+function firstHoleIn(area) {
+  const point = { x: inputs['hole-x'], y: inputs['hole-y'] };
+  return area && ['x', 'y'].every(key => point[key] >= area.low[key] && point[key] <= area.high[key]) ? point : null;
+}
+
+function renderRegistrationSettings() {
   const enabled = el('alignment').value === 'end-mill';
   el('registration-fields').hidden = !enabled;
   if (!enabled) return;
-  const axis = el('axis').value;
-  const cross = axis === 'x' ? 'y' : 'x';
-  const radius = Math.max(0, (inputs['hole-diameter'] - inputs.cutter) / 2) || 0;
-  let message = 'Load a program to see the allowed first-hole range.';
-  if (program) {
-    const range = (key, span) => {
-      const start = program.bounds.min[key];
-      return `${key.toUpperCase()} ${display(start + radius, 6)} to ${display(start + span - radius, 6)} ${units}`;
-    };
-    message = inputs.overlap > 0 && inputs.overlap >= 2 * radius && inputs[cross] >= 2 * radius
-      ? `First hole range: ${range(axis, inputs.overlap)} and ${range(cross, inputs[cross])}.`
-      : 'Set travel and overlap wide enough for the cutter’s circular path.';
-  }
-  el('registration-range').textContent = message;
+  const area = registrationArea();
+  const selected = ['hole-x', 'hole-y'].every(key => Number.isFinite(inputs[key]));
+  let instruction = program ? 'Preview the tiles to check travel and overlap.' : 'Load a program to place the first hole.';
+  if (area) instruction = firstHoleIn(area) ? 'Check the hole locations above, then select Preview tiles.' : 'Click the blue strip above to place the first hole.';
+  if (plan?.registration) instruction = 'Check the numbered holes in the preview.';
+  el('pick-instruction').textContent = instruction;
+  el('clear-hole').hidden = !selected;
+  el('hole-choice').textContent = selected
+    ? `First hole · CAM X ${display(inputs['hole-x'])}  Y ${distance(inputs['hole-y'])}`
+    : 'No first hole selected.';
+  el('registration-range').textContent = area
+    ? `From the original CAM zero. X ${display(area.low.x, 6)} to ${distance(area.high.x)} · Y ${display(area.low.y, 6)} to ${distance(area.high.y)}.`
+    : 'Measure from the original CAM zero.';
+  const diameter = inputs.cutter + inputs['hole-clearance'];
+  const feed = inputs['hole-feed'];
+  const feedText = inBounds(feed)
+    ? `${display(feed)} ${units}/min${feed === program?.sourcePlungeFeed ? ' from the source plunge' : ''}`
+    : 'Enter a safe plunge feed for this cutter and material';
+  el('hole-summary').textContent = inBounds(inputs.cutter) && inBounds(inputs['hole-clearance']) && inBounds(inputs['hole-depth'])
+    ? `Hole Ø ${distance(diameter)} · ${distance(inputs['hole-depth'])} deep · ${feedText}`
+    : 'Check the cutter diameter, fit, and hole depth.';
 }
 
 function renderRegistrationGuide(tile) {
@@ -281,7 +320,7 @@ function renderPlan() {
   const profile = settings.machines[Number(el('profiles').value)];
   const size = inBounds(inputs.x) && inBounds(inputs.y) ? ` · ${display(inputs.x)} × ${distance(inputs.y)}` : '';
   el('profile-summary').textContent = `${profile?.name ?? 'New machine'}${size}`;
-  renderRegistrationRange();
+  renderRegistrationSettings();
   el('zero-legend').textContent = plan?.registration ? 'Registration hole / XY zero' : 'XY zero';
   el('measure').textContent = bounds
     ? `X ${display(bounds.max.x - bounds.min.x, 2)} × Y ${display(bounds.max.y - bounds.min.y, 2)} ${units}`
@@ -342,6 +381,9 @@ function drawPlan() {
   canvas.height = Math.round(h * dpr);
   ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, w, h);
+  pickOnCanvas = null;
+  canvas.removeAttribute('data-pick');
+  el('pick-legend').hidden = true;
   if (!w || !h) return;
   const horizontal = plan?.axis ?? el('axis').value;
   const vertical = horizontal === 'x' ? 'y' : 'x';
@@ -355,11 +397,15 @@ function drawPlan() {
   const high = bounds?.max ?? { [horizontal]: 900, [vertical]: 290 };
   const length = high[horizontal] - low[horizontal];
   const width = high[vertical] - low[vertical];
-  const holes = plan?.registration?.centers ?? [];
-  const minX = Math.min(low[horizontal], ...holes.map(hole => hole[horizontal]));
-  const maxX = Math.max(high[horizontal], ...holes.map(hole => hole[horizontal]));
-  const minY = Math.min(low[vertical], ...holes.map(hole => hole[vertical]));
-  const maxY = Math.max(high[vertical], ...holes.map(hole => hole[vertical]));
+  const area = plan?.registration ? null : registrationArea();
+  const first = firstHoleIn(area);
+  const next = first ? { ...first, [area.axis]: first[area.axis] + inputs[area.axis] - inputs.overlap } : null;
+  const holes = plan?.registration?.centers ?? (next ? [first, next] : []);
+  const extra = area ? [area.low, area.shownHigh, ...holes] : holes;
+  const minX = Math.min(low[horizontal], ...extra.map(point => point[horizontal]));
+  const maxX = Math.max(high[horizontal], ...extra.map(point => point[horizontal]));
+  const minY = Math.min(low[vertical], ...extra.map(point => point[vertical]));
+  const maxY = Math.max(high[vertical], ...extra.map(point => point[vertical]));
   const plotLength = maxX - minX;
   const plotWidth = maxY - minY;
   const plotW = Math.max(32, w - 76);
@@ -438,6 +484,24 @@ function drawPlan() {
     const x = left + (seam - low[horizontal]) * scale;
     line([x, top - 6], [x, bottom + 5], rust, [4, 4]);
   }
+  if (area) {
+    const [bandLeft, bandBottom] = project(area.low);
+    const [bandRight, bandTop] = project(area.shownHigh);
+    ctx.fillStyle = 'rgba(106, 161, 196, .32)';
+    ctx.fillRect(bandLeft, bandTop, bandRight - bandLeft, bandBottom - bandTop);
+    ctx.strokeStyle = '#346487';
+    ctx.setLineDash([4, 2]);
+    ctx.strokeRect(bandLeft, bandTop, bandRight - bandLeft, bandBottom - bandTop);
+    ctx.setLineDash([]);
+    canvas.setAttribute('data-pick', '');
+    el('pick-legend').hidden = false;
+    pickOnCanvas = (x, y) => {
+      if (x < bandLeft - 12 || x > bandRight + 12 || y < bandTop || y > bandBottom) return null;
+      // Give a narrow band a usable hit target while retaining the true extent on the plot.
+      const pickedX = x < bandLeft || x > bandRight ? (bandLeft + bandRight) / 2 : x;
+      return { [horizontal]: minX + (pickedX - offsetX) / scale, [vertical]: minY + (offsetY - y) / scale };
+    };
+  }
   const paths = plan ? plan.tiles.map(tile => ({
     active: tile === selectedTile || !selectedTile,
     sections: tile.runs.map(run => run.moves)
@@ -463,13 +527,13 @@ function drawPlan() {
     ctx.arc(x, y, 2.7, 0, 2 * Math.PI);
     ctx.fill();
   }
-  for (const tile of plan?.tiles ?? []) {
-    const hole = holes[tile.index];
-    const active = tile === selectedTile;
-    const [x, y] = project(hole ?? tile.origin);
+  const targets = holes.length ? holes : plan?.tiles.map(tile => tile.origin) ?? [];
+  targets.forEach((point, index) => {
+    const active = !selectedTile || index === selectedTile.index;
+    const [x, y] = project(point);
     target(x, y, active ? ink : ruler);
-    if (hole) text(`${tile.index + 1}`, x + 9, y - 7, active ? ink : ruler);
-  }
+    if (holes.length) text(`${index + 1}`, x + 9, y - 7, active ? ink : ruler);
+  });
 
   function dimension(a, b) {
     line(a, b, ruler);
@@ -485,7 +549,8 @@ function drawPlan() {
     text(`${vertical.toUpperCase()}  ${distance(width)}`, 0, 0, ruler, 'center');
     ctx.restore();
   }
-  const registrationDescription = holes.length ? ` ${holes.length} numbered registration holes.` : '';
+  const registrationDescription = `${holes.length ? ` ${holes.length} numbered registration holes.` : ''}` +
+    (area ? ' A blue strip indicates permissible first-hole positions. Coordinates can be entered manually below.' : '');
   canvas.setAttribute('aria-label', `Top view of a ${distance(length)} by ${distance(width)} toolpath. ${plan?.tiles.length ?? 0} planned tiles.${registrationDescription} ${horizontal.toUpperCase()} increases across the view.`);
 }
 
@@ -533,6 +598,26 @@ el('setup-toggle').addEventListener('click', event => {
 });
 el('alignment').addEventListener('change', () => {
   el('registration-fields').open = el('alignment').value === 'end-mill';
+  if (el('registration-fields').open) el('hole-settings').open = Boolean(program) && !inBounds(inputs['hole-feed']);
+  invalidate();
+});
+el('canvas').addEventListener('click', event => {
+  if (!pickOnCanvas) return;
+  const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
+  const point = pickOnCanvas((event.clientX - left) * event.currentTarget.clientWidth / width,
+    (event.clientY - top) * event.currentTarget.clientHeight / height);
+  if (!point) {
+    status('pick-message', 'Choose a point inside the blue strip.');
+    return;
+  }
+  setInput('hole-x', Number(numberWord(point.x)));
+  setInput('hole-y', Number(numberWord(point.y)));
+  el('registration-fields').open = true;
+  invalidate();
+});
+el('clear-hole').addEventListener('click', () => {
+  setInput('hole-x', NaN);
+  setInput('hole-y', NaN);
   invalidate();
 });
 el('profiles').addEventListener('change', () => {
@@ -565,12 +650,15 @@ el('save').addEventListener('click', async () => {
 el('preview').addEventListener('click', () => {
   invalidate();
   try {
+    if (registrationArea() && !['hole-x', 'hole-y'].every(key => Number.isFinite(inputs[key]))) {
+      throw new Error('Pick the first hole in the blue strip or enter its coordinates.');
+    }
     plan = planTiles(program, {
       axis: el('axis').value, xMm: inputs.x, yMm: inputs.y,
       overlap: inputs.overlap, stockTop: inputs.stock,
       registration: el('alignment').value === 'end-mill' ? {
         x: inputs['hole-x'], y: inputs['hole-y'], cutter: inputs.cutter,
-        diameter: inputs['hole-diameter'], depth: inputs['hole-depth'], feed: inputs['hole-feed']
+        diameter: inputs.cutter + inputs['hole-clearance'], depth: inputs['hole-depth'], feed: inputs['hole-feed']
       } : null
     });
     if (plan.tiles.length === 1) {
@@ -586,7 +674,12 @@ el('preview').addEventListener('click', () => {
     }
     renderPlan();
   } catch (error) {
-    if (el('alignment').value === 'end-mill') el('registration-fields').open = true;
+    if (el('alignment').value === 'end-mill') {
+      el('registration-fields').open = true;
+      if (!inBounds(inputs.cutter) || !['hole-clearance', 'hole-depth', 'hole-feed'].every(key => inBounds(inputs[key]))) {
+        el('hole-settings').open = true;
+      }
+    }
     status('plan-message', error.message);
   }
 });

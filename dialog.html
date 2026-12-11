@@ -67,6 +67,7 @@
 #long-stock-tiling .measure { font: 12px/1.4 var(--mono); color: var(--mute); }
 #long-stock-tiling .drawing { margin: 0; border: 1px solid var(--rule); background: #f3f0e3; }
 #long-stock-tiling canvas { display: block; height: clamp(150px, 23vh, 215px); width: 100%; }
+#long-stock-tiling canvas[data-pick] { cursor: crosshair; }
 #long-stock-tiling figcaption {
   border-top: 1px solid var(--rule); display: flex; gap: 4px 10px; flex-wrap: wrap;
   align-items: center; padding: 4px 8px; color: var(--mute); font-size: 12px;
@@ -75,6 +76,7 @@
 #long-stock-tiling .swatch.seam { border-top: 2px dashed var(--accent); }
 #long-stock-tiling .swatch.entry { height: 6px; width: 6px; border: 0; border-radius: 50%; background: var(--accent); }
 #long-stock-tiling .swatch.zero { height: 9px; width: 9px; border: 1px solid var(--green); border-radius: 50%; }
+#long-stock-tiling .swatch.pick { height: 9px; border: 1px dashed #346487; background: #dbe8f0; }
 #long-stock-tiling .plan-controls { margin-top: 7px; }
 #long-stock-tiling .plan-action { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; }
 #long-stock-tiling .plan-action .message { margin: 0; }
@@ -91,6 +93,11 @@
 #long-stock-tiling .registration-fields summary { padding: 4px 0; }
 #long-stock-tiling .registration-field-body { padding: 5px 8px; background: var(--panel); }
 #long-stock-tiling .registration-field-body .form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#long-stock-tiling .hole-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 5px 0; }
+#long-stock-tiling .hole-choice button { font-size: 12px; }
+#long-stock-tiling .hole-tool { display: flex; flex-wrap: wrap; align-items: end; gap: 4px 10px; margin: 5px 0; }
+#long-stock-tiling .hole-tool label { width: min(186px, 100%); }
+#long-stock-tiling .registration-field-body summary { font-size: 12px; }
 #long-stock-tiling .registration-guide { display: grid; gap: 5px; padding: 7px 0; border-block: 1px solid var(--rule); }
 #long-stock-tiling .registration-guide p, #long-stock-tiling .registration-guide ol { margin: 0; }
 #long-stock-tiling .registration-guide ol { padding-left: 21px; }
@@ -195,6 +202,7 @@
           <span><i class="swatch"></i>Selected toolpath</span>
           <span><i class="swatch seam"></i>Tile seam</span>
           <span><i class="swatch zero"></i><span data-id="zero-legend">XY zero</span></span>
+          <span data-id="pick-legend" hidden><i class="swatch pick"></i>First-hole area</span>
           <span data-id="entry-legend" hidden><i class="swatch entry"></i>Plunge re-entry</span>
         </figcaption>
       </figure>
@@ -202,17 +210,34 @@
         <details class="registration-fields" data-id="registration-fields" hidden>
           <summary>Registration holes</summary>
           <div class="registration-field-body">
-            <p class="muted">Place the first hole in waste stock. Measure from the original CAM zero.</p>
-            <p class="muted" data-id="registration-range" aria-live="polite"></p>
-            <div class="form-grid">
-              <label><span>First hole X (<span data-unit></span>)</span><input data-id="hole-x" type="number" step="any"></label>
-              <label><span>First hole Y (<span data-unit></span>)</span><input data-id="hole-y" type="number" step="any"></label>
-              <label><span>Cutter diameter (<span data-unit></span>)</span><input data-id="cutter" type="number" min="0" step="any"></label>
-              <label><span>Hole diameter (<span data-unit></span>)</span><input data-id="hole-diameter" type="number" min="0" step="any"></label>
-              <label><span>Depth below stock (<span data-unit></span>)</span><input data-id="hole-depth" type="number" min="0" step="any"></label>
-              <label><span>Hole feed (<span data-hole-feed-unit></span>)</span><input data-id="hole-feed" type="number" min="0" step="any"></label>
+            <p data-id="pick-instruction">Click the blue strip above to place the first hole.</p>
+            <p class="muted">The strip shows machine reach. Choose waste material clear of cuts and clamps at each hole location.</p>
+            <div class="hole-choice">
+              <p class="muted" data-id="hole-choice" role="status"></p>
+              <button type="button" data-id="clear-hole" hidden>Pick again</button>
             </div>
-            <p class="muted">Use a shallow slip-fit hole. The end mill plunges at the hole feed, then mills the circle at that depth.</p>
+            <p class="message" data-id="pick-message" role="status"></p>
+            <details data-id="hole-coordinates">
+              <summary>Enter coordinates manually</summary>
+              <p class="muted" data-id="registration-range"></p>
+              <div class="form-grid">
+                <label><span>First hole X (<span data-unit></span>)</span><input data-id="hole-x" type="number" step="any"></label>
+                <label><span>First hole Y (<span data-unit></span>)</span><input data-id="hole-y" type="number" step="any"></label>
+              </div>
+            </details>
+            <div class="hole-tool">
+              <label><span>Installed cutter diameter (<span data-unit></span>)</span><input data-id="cutter" type="number" min="0" step="any"></label>
+              <p class="muted" data-id="hole-summary"></p>
+            </div>
+            <details data-id="hole-settings">
+              <summary>Adjust hole fit, depth, or feed</summary>
+              <div class="form-grid">
+                <label><span>Extra hole diameter (<span data-unit></span>)</span><input data-id="hole-clearance" type="number" min="0" step="any"></label>
+                <label><span>Depth below stock (<span data-unit></span>)</span><input data-id="hole-depth" type="number" min="0" step="any"></label>
+                <label><span>Plunge and cutting feed (<span data-hole-feed-unit></span>)</span><input data-id="hole-feed" type="number" min="0" step="any"></label>
+              </div>
+              <p class="muted">The hole is wider than the cutter by the amount shown. Check the slip fit on scrap with the installed bit.</p>
+            </details>
           </div>
         </details>
         <div class="plan-action">
@@ -240,7 +265,7 @@
           <h2 data-id="registration-title" tabindex="-1"></h2>
           <p data-id="registration-summary" role="status"></p>
           <ol data-id="registration-instructions"></ol>
-          <label data-id="registration-confirm-label" hidden><input data-id="registration-confirm" type="checkbox"><span>I checked both hole locations, depth, travel and clamp clearance. My cutter can plunge to this depth.</span></label>
+          <label data-id="registration-confirm-label" hidden><input data-id="registration-confirm" type="checkbox"><span>I checked every hole location and the slip fit. The cutter, depth, and feed are suitable for this stock.</span></label>
           <button type="button" data-id="registration-action" hidden></button>
         </div>
         <div class="review" data-id="review">

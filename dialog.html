@@ -1,0 +1,250 @@
+<style>
+/* Styles stay inside the ncSender dialog, which shares the host document. */
+#long-stock-tiling {
+  --paper: #f7f4ea;
+  --panel: #efeadd;
+  --ink: #1d302f;
+  --mute: #4b605d;
+  --rule: #afb5a6;
+  --green: #1b5045;
+  --wash: #dae7dc;
+  --accent: #963c28;
+  --mono: "Cascadia Mono", Consolas, monospace;
+  box-sizing: border-box;
+  width: min(1110px, 82vw);
+  background: var(--paper);
+  color: var(--ink);
+  font: 14px/1.45 "Segoe UI", sans-serif;
+  color-scheme: light;
+  text-align: left;
+}
+#long-stock-tiling *, #long-stock-tiling *::before, #long-stock-tiling *::after { box-sizing: border-box; }
+#long-stock-tiling [hidden] { display: none !important; }
+#long-stock-tiling h1, #long-stock-tiling h2, #long-stock-tiling p { margin: 0; color: inherit; }
+#long-stock-tiling button, #long-stock-tiling select, #long-stock-tiling input {
+  min-width: 0; border: 1px solid var(--rule); border-radius: 2px; font: inherit;
+  color: var(--ink); background: var(--paper); padding: 7px 9px;
+}
+#long-stock-tiling button { cursor: pointer; font-weight: 600; line-height: 1.2; }
+#long-stock-tiling button:hover:not(:disabled) { background: var(--wash); }
+#long-stock-tiling button:focus-visible, #long-stock-tiling input:focus-visible, #long-stock-tiling select:focus-visible,
+#long-stock-tiling summary:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+#long-stock-tiling button:disabled { cursor: default; opacity: .48; }
+#long-stock-tiling .primary { background: var(--green); border-color: var(--green); color: #fffdf4; }
+#long-stock-tiling .primary:hover:not(:disabled) { background: #123f36; }
+#long-stock-tiling .mast {
+  background: var(--green); color: #fffdf4; padding: 16px 24px 17px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+}
+#long-stock-tiling .mast h1 { font: 400 clamp(27px, 3vw, 39px)/1 Georgia, serif; letter-spacing: -.035em; }
+#long-stock-tiling .mast p { color: #e0ede4; margin-top: 6px; }
+#long-stock-tiling .units { display: flex; align-items: center; gap: 4px; }
+#long-stock-tiling .units button { color: #fffdf4; border-color: #8fad9f; background: transparent; min-width: 36px; }
+#long-stock-tiling .units button:hover:not(:disabled) { background: #346759; }
+#long-stock-tiling .units button[aria-pressed="true"] { color: var(--ink); background: var(--paper); }
+#long-stock-tiling .layout { display: grid; grid-template-columns: 282px minmax(0, 1fr); }
+#long-stock-tiling .rail { border-right: 1px solid var(--rule); background: var(--panel); }
+#long-stock-tiling .block { padding: 14px 17px; border-bottom: 1px solid var(--rule); }
+#long-stock-tiling .block:last-child { border-bottom: 0; }
+#long-stock-tiling h2 { font: 600 16px/1.25 "Segoe UI", sans-serif; }
+#long-stock-tiling .block h2 { margin-bottom: 10px; }
+#long-stock-tiling .form-grid, #long-stock-tiling .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#long-stock-tiling .form-grid { margin: 8px 0; }
+#long-stock-tiling label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; }
+#long-stock-tiling label select, #long-stock-tiling label input { width: 100%; font: 14px/1.3 "Segoe UI", sans-serif; }
+#long-stock-tiling input[type=number] { font-family: var(--mono); }
+#long-stock-tiling .source-label { overflow-wrap: anywhere; font-size: 12px; margin-top: 8px; }
+#long-stock-tiling .muted { color: var(--mute); font-size: 12px; }
+#long-stock-tiling .message { color: var(--accent); font-size: 12px; margin-top: 8px; }
+#long-stock-tiling .message[data-ok] { color: var(--green); }
+#long-stock-tiling .preview-button { width: 100%; margin-top: 3px; padding: 9px; }
+#long-stock-tiling .sheet { padding: 16px 20px 18px; }
+#long-stock-tiling .sheet-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+#long-stock-tiling .measure { font: 12px/1.4 var(--mono); color: var(--mute); }
+#long-stock-tiling .drawing { margin: 0; border: 1px solid var(--rule); background: #f3f0e3; }
+#long-stock-tiling canvas { display: block; height: clamp(235px, 32vh, 344px); width: 100%; }
+#long-stock-tiling figcaption {
+  border-top: 1px solid var(--rule); display: flex; gap: 6px 13px; flex-wrap: wrap;
+  align-items: center; min-height: 31px; padding: 5px 10px; color: var(--mute); font-size: 12px;
+}
+#long-stock-tiling .swatch { display: inline-block; width: 17px; margin-right: 5px; vertical-align: middle; border-top: 2px solid var(--green); }
+#long-stock-tiling .swatch.seam { border-top: 2px dashed var(--accent); }
+#long-stock-tiling .swatch.entry { height: 6px; width: 6px; border: 0; border-radius: 50%; background: var(--accent); }
+#long-stock-tiling .swatch.zero { height: 9px; width: 9px; border: 1px solid var(--green); border-radius: 50%; }
+#long-stock-tiling .tile-list { display: flex; flex-wrap: wrap; gap: 4px; margin: 12px 0 8px; }
+#long-stock-tiling .tile-list button[aria-pressed="true"] { background: var(--wash); border-color: var(--green); color: var(--green); }
+#long-stock-tiling .guide {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px;
+  padding: 11px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule);
+}
+#long-stock-tiling .guide p { font-size: 12px; margin-top: 4px; }
+#long-stock-tiling .guide strong { display: block; margin-top: 3px; font: 600 13px/1.35 var(--mono); }
+#long-stock-tiling .guide figure { margin: 0; text-align: center; }
+#long-stock-tiling .registration-fields { display: grid; gap: 6px; margin-top: 8px; }
+#long-stock-tiling .registration-guide { display: grid; gap: 7px; padding: 11px 0; border-block: 1px solid var(--rule); }
+#long-stock-tiling .registration-guide p, #long-stock-tiling .registration-guide ol { margin: 0; }
+#long-stock-tiling .registration-guide ol { padding-left: 21px; }
+#long-stock-tiling .registration-guide li + li { margin-top: 4px; }
+#long-stock-tiling .registration-guide label { display: flex; gap: 7px; align-items: flex-start; }
+#long-stock-tiling .registration-guide input { width: auto; margin: 3px 0 0; accent-color: var(--green); }
+#long-stock-tiling .registration-guide button { justify-self: start; }
+#long-stock-tiling .registration { min-height: 37px; position: relative; margin: 4px 4px 2px; }
+#long-stock-tiling .registration .fence { position: absolute; left: 0; right: 0; bottom: 6px; border-top: 2px solid var(--ink); }
+#long-stock-tiling .registration .stock { position: absolute; bottom: 8px; height: 21px; border: 1px solid var(--green); background: var(--wash); left: 13%; right: 10%; }
+#long-stock-tiling .registration .previous { opacity: .58; border: 1px dashed var(--green); left: 29%; right: 0; background: transparent; bottom: 13px; }
+#long-stock-tiling .registration .zero { position: absolute; left: 39%; bottom: 0; width: 14px; height: 14px; border: 1px solid var(--accent); border-radius: 50%; background: var(--paper); }
+#long-stock-tiling .registration .zero::before, #long-stock-tiling .registration .zero::after { content: ""; position: absolute; background: var(--accent); }
+#long-stock-tiling .registration .zero::before { height: 1px; width: 18px; left: -3px; top: 6px; }
+#long-stock-tiling .registration .zero::after { height: 18px; width: 1px; left: 6px; top: -3px; }
+#long-stock-tiling .registration .direction { position: absolute; left: 20%; bottom: 10px; color: var(--accent); font-size: 17px; line-height: 1; }
+#long-stock-tiling .review { margin-top: 10px; display: grid; gap: 7px; }
+#long-stock-tiling .review .download-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; }
+#long-stock-tiling .review label:has(input[type=checkbox]) { display: flex; align-items: flex-start; gap: 7px; font-weight: 400; }
+#long-stock-tiling .review input[type=checkbox] { width: auto; margin: 3px 0 0; accent-color: var(--green); }
+#long-stock-tiling .seam-review { display: grid; gap: 7px; }
+#long-stock-tiling .seam-fields { display: flex; align-items: end; flex-wrap: wrap; gap: 6px 12px; }
+#long-stock-tiling .seam-review input[type=number] { max-width: 130px; }
+#long-stock-tiling .seam-review .message { margin-top: 0; }
+#long-stock-tiling .confirm-seam { cursor: pointer; padding: 7px 9px; background: var(--panel); border-left: 2px solid var(--accent); }
+#long-stock-tiling .confirm-seam:has(input:checked) { background: var(--wash); border-color: var(--green); }
+#long-stock-tiling .review [data-id=download-info] { overflow-wrap: anywhere; }
+#long-stock-tiling details { margin-top: 9px; border-top: 1px solid var(--rule); padding-top: 7px; font-size: 12px; }
+#long-stock-tiling summary { cursor: pointer; font-weight: 600; }
+#long-stock-tiling .jog-panel { margin-top: 8px; width: fit-content; padding: 5px; background: var(--color-surface, #27373a); color: var(--color-text-primary, white); }
+@media (max-width: 850px) {
+  #long-stock-tiling { width: min(780px, 88vw); }
+  #long-stock-tiling .layout { grid-template-columns: 224px minmax(0, 1fr); }
+  #long-stock-tiling .block, #long-stock-tiling .sheet { padding-left: 11px; padding-right: 11px; }
+}
+@media (max-width: 625px) {
+  #long-stock-tiling .layout, #long-stock-tiling .guide { grid-template-columns: 1fr; }
+  #long-stock-tiling .rail { border: 0; }
+  #long-stock-tiling .block:last-child { border-bottom: 1px solid var(--rule); }
+  #long-stock-tiling .mast { padding: 12px; }
+  #long-stock-tiling .sheet-head { flex-wrap: wrap; }
+}
+</style>
+<div id="long-stock-tiling">
+  <header class="mast">
+    <div>
+      <h1>Tile a long job</h1>
+      <p>Slide the stock along one axis to cut the full job.</p>
+    </div>
+    <div class="units" role="group" aria-label="Display units">
+      <button type="button" data-units="mm" aria-pressed="true">mm</button>
+      <button type="button" data-units="in" aria-pressed="false">in</button>
+    </div>
+  </header>
+  <div class="layout">
+    <aside class="rail">
+      <section class="block">
+        <h2>Source program</h2>
+        <input data-id="file" type="file" aria-label="Select G-code file" accept=".nc,.ngc,.gcode,.tap,.txt,.cnc" hidden>
+        <div class="row">
+          <button type="button" data-id="browse">Choose file</button>
+          <button type="button" data-id="current">Use loaded file</button>
+        </div>
+        <p class="source-label" data-id="source">Choose a single-tool G-code program.</p>
+        <p class="message" data-id="source-message" role="status"></p>
+      </section>
+      <section class="block">
+        <h2>Machine profile</h2>
+        <label>Machine type <select data-id="profiles"></select></label>
+        <label data-id="new-label" hidden>New machine name <input data-id="name" maxlength="70" type="text"></label>
+        <div class="form-grid">
+          <label><span>Usable X (<span data-unit></span>)</span><input data-id="x" type="number" min="0" step="any"></label>
+          <label><span>Usable Y (<span data-unit></span>)</span><input data-id="y" type="number" min="0" step="any"></label>
+        </div>
+        <button type="button" data-id="save">Save machine</button>
+        <p class="message" data-id="profile-message" role="status"></p>
+      </section>
+      <section class="block">
+        <h2>Tile setup</h2>
+        <div class="form-grid">
+          <label>Slide along <select data-id="axis"><option value="y">Y axis</option><option value="x">X axis</option></select></label>
+          <label><span>Travel overlap (<span data-unit></span>)</span><input data-id="overlap" type="number" min="0" step="any"></label>
+          <label><span>Stock surface Z (<span data-unit></span>)</span><input data-id="stock" type="number" step="any"></label>
+          <label><span>Clearance Z (<span data-unit></span>)</span><input data-id="clearance" type="number" step="any"></label>
+        </div>
+        <label>Alignment method <select data-id="alignment"><option value="marks">CAM marks</option><option value="end-mill">End mill registration</option></select></label>
+        <div class="registration-fields" data-id="registration-fields" hidden>
+          <p class="muted">Place the first hole in waste stock. Use coordinates from the original CAM zero.</p>
+          <p class="muted" data-id="registration-range" aria-live="polite"></p>
+          <div class="form-grid">
+            <label><span>First hole X (<span data-unit></span>)</span><input data-id="hole-x" type="number" step="any"></label>
+            <label><span>First hole Y (<span data-unit></span>)</span><input data-id="hole-y" type="number" step="any"></label>
+            <label><span>Cutter diameter (<span data-unit></span>)</span><input data-id="cutter" type="number" min="0" step="any"></label>
+            <label><span>Hole diameter (<span data-unit></span>)</span><input data-id="hole-diameter" type="number" min="0" step="any"></label>
+            <label><span>Depth below stock (<span data-unit></span>)</span><input data-id="hole-depth" type="number" min="0" step="any"></label>
+            <label><span>Hole feed (<span data-hole-feed-unit></span>)</span><input data-id="hole-feed" type="number" min="0" step="any"></label>
+          </div>
+          <p class="muted">Use a shallow slip-fit hole. The end mill plunges at the hole feed, then mills the circle at that depth.</p>
+        </div>
+        <button type="button" class="primary preview-button" data-id="preview" disabled>Preview tiles</button>
+        <p class="message" data-id="plan-message" role="status"></p>
+      </section>
+    </aside>
+    <main class="sheet">
+      <div class="sheet-head">
+        <h2>Toolpath plan</h2>
+        <span data-id="measure" class="measure">Top view</span>
+      </div>
+      <figure class="drawing">
+        <canvas data-id="canvas" role="img" aria-label="Toolpath and tile boundaries"></canvas>
+        <figcaption>
+          <span><i class="swatch"></i>Selected toolpath</span>
+          <span><i class="swatch seam"></i>Tile seam</span>
+          <span><i class="swatch zero"></i><span data-id="zero-legend">XY zero</span></span>
+          <span data-id="entry-legend" hidden><i class="swatch entry"></i>Plunge re-entry</span>
+        </figcaption>
+      </figure>
+      <section data-id="steps" hidden aria-label="Set up and export tiles">
+        <div class="tile-list" data-id="tiles" role="group" aria-label="Select tile"></div>
+        <div class="guide" data-id="mark-guide">
+          <div>
+            <h2 data-id="step-title"></h2>
+            <strong data-id="zero"></strong>
+            <p data-id="position"></p>
+          </div>
+          <figure>
+            <div class="registration" aria-hidden="true">
+              <i class="fence"></i><i class="stock previous" data-id="previous"></i><i class="stock"></i>
+              <i class="zero"></i><b class="direction" data-id="direction">←</b>
+            </div>
+            <p data-id="diagram-label"></p>
+          </figure>
+        </div>
+        <div class="registration-guide" data-id="registration-guide" hidden>
+          <h2 data-id="registration-title" tabindex="-1"></h2>
+          <p data-id="registration-summary" role="status"></p>
+          <ol data-id="registration-instructions"></ol>
+          <label data-id="registration-confirm-label" hidden><input data-id="registration-confirm" type="checkbox"><span>I checked both hole locations, depth, travel and clamp clearance. My cutter can plunge to this depth.</span></label>
+          <button type="button" data-id="registration-action" hidden></button>
+        </div>
+        <div class="review">
+          <div class="seam-review" data-id="seam-review" hidden>
+            <div class="seam-fields">
+              <label><span>Seam plunge feed (<span data-feed-unit></span>)</span><input data-id="seam-feed" type="number" min="0" step="any" aria-describedby="long-stock-feed-reference long-stock-feed-message"></label>
+              <div>
+                <p class="muted" data-id="seam-count"></p>
+                <p class="muted" id="long-stock-feed-reference" data-id="feed-reference"></p>
+              </div>
+            </div>
+            <p class="message" id="long-stock-feed-message" data-id="feed-message" role="status" hidden></p>
+            <label class="confirm-seam"><input data-id="seam-confirm" type="checkbox"><span><strong>Confirm seam re-entry.</strong> My cutter can plunge at the marked points and depths.</span></label>
+          </div>
+          <div class="download-row">
+            <button type="button" class="primary" data-id="download" aria-describedby="long-stock-download-info">Download tile</button>
+            <p class="muted" id="long-stock-download-info" data-id="download-info" role="status"></p>
+          </div>
+          <p data-id="export-message" class="message" role="status"></p>
+        </div>
+        <details data-id="jog" hidden>
+          <summary>Jog controls</summary>
+          <p data-id="jog-help">Use ncSender’s controls to position the tool at the marked zero point. Stop the spindle and retract before moving the stock.</p>
+          <div class="jog-panel" data-id="jog-panel"></div>
+        </details>
+      </section>
+    </main>
+  </div>
+</div>

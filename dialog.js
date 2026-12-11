@@ -385,8 +385,8 @@ function drawPlan() {
   canvas.removeAttribute('data-pick');
   el('pick-legend').hidden = true;
   if (!w || !h) return;
-  const horizontal = plan?.axis ?? el('axis').value;
-  const vertical = horizontal === 'x' ? 'y' : 'x';
+  const tileAxis = plan?.axis ?? 'x';
+  const tilesAlongY = tileAxis === 'y';
   const ink = '#1b5045';
   const rust = '#963c28';
   const ruler = '#5c6c62';
@@ -394,27 +394,28 @@ function drawPlan() {
   const paper = '#f3f0e3';
   const bounds = program?.bounds;
   const low = bounds?.min ?? { x: 0, y: 0 };
-  const high = bounds?.max ?? { [horizontal]: 900, [vertical]: 290 };
-  const length = high[horizontal] - low[horizontal];
-  const width = high[vertical] - low[vertical];
+  const high = bounds?.max ?? { x: 900, y: 290 };
+  const spanX = high.x - low.x;
+  const spanY = high.y - low.y;
   const area = plan?.registration ? null : registrationArea();
   const first = firstHoleIn(area);
   const next = first ? { ...first, [area.axis]: first[area.axis] + inputs[area.axis] - inputs.overlap } : null;
   const holes = plan?.registration?.centers ?? (next ? [first, next] : []);
   const extra = area ? [area.low, area.shownHigh, ...holes] : holes;
-  const minX = Math.min(low[horizontal], ...extra.map(point => point[horizontal]));
-  const maxX = Math.max(high[horizontal], ...extra.map(point => point[horizontal]));
-  const minY = Math.min(low[vertical], ...extra.map(point => point[vertical]));
-  const maxY = Math.max(high[vertical], ...extra.map(point => point[vertical]));
-  const plotLength = maxX - minX;
-  const plotWidth = maxY - minY;
-  const plotW = Math.max(32, w - 76);
+  const minX = Math.min(low.x, ...extra.map(point => point.x));
+  const maxX = Math.max(high.x, ...extra.map(point => point.x));
+  const minY = Math.min(low.y, ...extra.map(point => point.y));
+  const maxY = Math.max(high.y, ...extra.map(point => point.y));
+  const plotWidth = maxX - minX;
+  const plotHeight = maxY - minY;
+  const plotW = Math.max(32, w - (tilesAlongY ? 120 : 76));
   const plotH = Math.max(32, h - 73);
-  const scale = Math.min(plotW / Math.max(plotLength, 1), plotH / Math.max(plotWidth, 1));
-  const offsetX = (w - plotLength * scale) / 2;
-  const offsetY = (h + plotWidth * scale) / 2 - 8;
-  const project = point => [offsetX + (point[horizontal] - minX) * scale,
-    offsetY - (point[vertical] - minY) * scale];
+  const scale = Math.min(plotW / Math.max(plotWidth, 1), plotH / Math.max(plotHeight, 1));
+  const offsetX = (w - plotWidth * scale) / 2;
+  const offsetY = (h + plotHeight * scale) / 2 - 8;
+  const screenX = x => offsetX + (x - minX) * scale;
+  const screenY = y => offsetY - (y - minY) * scale;
+  const project = point => [screenX(point.x), screenY(point.y)];
 
   const segment = (a, b) => {
     ctx.moveTo(...a);
@@ -449,7 +450,8 @@ function drawPlan() {
   for (let x = 10.5; x < w; x += 16) line([x, 0], [x, h], grid);
   for (let y = 9.5; y < h; y += 16) line([0, y], [w, y], grid);
   const [left, bottom] = project(low);
-  const [right, toolpathTop] = project(high);
+  const [toolpathRight, toolpathTop] = project(high);
+  const right = Math.max(left + 1, toolpathRight);
   const top = Math.min(bottom - 2, toolpathTop);
 
   if (!bounds) {
@@ -469,20 +471,35 @@ function drawPlan() {
     return;
   }
 
-  const seams = [low[horizontal], ...(plan?.seams ?? []), high[horizontal]];
-  for (let i = 0; i < seams.length - 1; i++) {
-    const a = left + (seams[i] - low[horizontal]) * scale;
-    const b = left + (seams[i + 1] - low[horizontal]) * scale;
+  const seams = plan?.seams ?? [];
+  const edges = [low[tileAxis], ...seams, high[tileAxis]];
+  for (let i = 0; i < edges.length - 1; i++) {
+    const start = edges[i];
+    const end = edges[i + 1];
     const active = !selectedTile || i === selectedTile.index;
+    const [tileLeft, tileTop, tileRight, tileBottom] = tilesAlongY
+      ? [left, screenY(end), right, screenY(start)]
+      : [screenX(start), top, Math.max(screenX(start) + 1, screenX(end)), bottom];
+    const tileWidth = tileRight - tileLeft;
+    const tileHeight = tileBottom - tileTop;
     ctx.fillStyle = active ? '#dce7d9' : '#ece8da';
-    ctx.fillRect(a, top, b - a, bottom - top);
-    if (plan && b - a > 32) text(`TILE ${i + 1}`, (a + b) / 2, top - 11, active ? ink : ruler, 'center');
+    ctx.fillRect(tileLeft, tileTop, tileWidth, tileHeight);
+    if (plan && tilesAlongY && tileHeight > 16) {
+      text(`TILE ${i + 1}`, right + 10, (tileTop + tileBottom) / 2 + 4, active ? ink : ruler);
+    } else if (plan && !tilesAlongY && tileWidth > 32) {
+      text(`TILE ${i + 1}`, (tileLeft + tileRight) / 2, top - 11, active ? ink : ruler, 'center');
+    }
   }
   ctx.strokeStyle = ruler;
-  ctx.strokeRect(left, top, Math.max(right - left, 1), bottom - top);
-  for (const seam of plan?.seams ?? []) {
-    const x = left + (seam - low[horizontal]) * scale;
-    line([x, top - 6], [x, bottom + 5], rust, [4, 4]);
+  ctx.strokeRect(left, top, right - left, bottom - top);
+  for (const seam of seams) {
+    if (tilesAlongY) {
+      const y = screenY(seam);
+      line([left - 6, y], [right + 5, y], rust, [4, 4]);
+    } else {
+      const x = screenX(seam);
+      line([x, top - 6], [x, bottom + 5], rust, [4, 4]);
+    }
   }
   if (area) {
     const [bandLeft, bandBottom] = project(area.low);
@@ -495,11 +512,15 @@ function drawPlan() {
     ctx.setLineDash([]);
     canvas.setAttribute('data-pick', '');
     el('pick-legend').hidden = false;
+    const paddingX = area.axis === 'x' ? 12 : 0;
+    const paddingY = area.axis === 'y' ? 12 : 0;
     pickOnCanvas = (x, y) => {
-      if (x < bandLeft - 12 || x > bandRight + 12 || y < bandTop || y > bandBottom) return null;
+      if (x < bandLeft - paddingX || x > bandRight + paddingX ||
+          y < bandTop - paddingY || y > bandBottom + paddingY) return null;
       // Give a narrow band a usable hit target while retaining the true extent on the plot.
       const pickedX = x < bandLeft || x > bandRight ? (bandLeft + bandRight) / 2 : x;
-      return { [horizontal]: minX + (pickedX - offsetX) / scale, [vertical]: minY + (offsetY - y) / scale };
+      const pickedY = y < bandTop || y > bandBottom ? (bandTop + bandBottom) / 2 : y;
+      return { x: minX + (pickedX - offsetX) / scale, y: minY + (offsetY - pickedY) / scale };
     };
   }
   const paths = plan ? plan.tiles.map(tile => ({
@@ -540,18 +561,18 @@ function drawPlan() {
     for (const [x, y] of [a, b]) line([x - 3, y + 3], [x + 3, y - 3], ruler);
   }
   dimension([left, bottom + 19], [right, bottom + 19]);
-  text(`${horizontal.toUpperCase()}  ${distance(length)}`, (left + right) / 2, bottom + 35, ruler, 'center');
-  if (width > 0) {
+  text(`X  ${distance(spanX)}`, (left + right) / 2, bottom + 35, ruler, 'center');
+  if (spanY > 0) {
     dimension([left - 17, top], [left - 17, bottom]);
     ctx.save();
     ctx.translate(left - 26, (top + bottom) / 2);
     ctx.rotate(-Math.PI / 2);
-    text(`${vertical.toUpperCase()}  ${distance(width)}`, 0, 0, ruler, 'center');
+    text(`Y  ${distance(spanY)}`, 0, 0, ruler, 'center');
     ctx.restore();
   }
   const registrationDescription = `${holes.length ? ` ${holes.length} numbered registration holes.` : ''}` +
     (area ? ' A blue strip indicates permissible first-hole positions. Coordinates can be entered manually below.' : '');
-  canvas.setAttribute('aria-label', `Top view of a ${distance(length)} by ${distance(width)} toolpath. ${plan?.tiles.length ?? 0} planned tiles.${registrationDescription} ${horizontal.toUpperCase()} increases across the view.`);
+  canvas.setAttribute('aria-label', `Top view of a ${distance(spanX)} by ${distance(spanY)} toolpath. ${plan?.tiles.length ?? 0} planned tiles.${registrationDescription} X increases to the right. Y increases upward.`);
 }
 
 el('browse').addEventListener('click', () => el('file').click());

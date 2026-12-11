@@ -1,7 +1,7 @@
 {
   "id": "app.rapidcam.woodworking-tiler",
   "name": "Long Stock Tiling",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "minAppVersion": "2.0.368",
   "description": "Preview and export G-code tiles for stock longer than your CNC's usable travel.",
   "repository": "https://github.com/jennib/ncsender-tiling-plugin",

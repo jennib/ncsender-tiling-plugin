@@ -98,10 +98,17 @@ function invalidate() {
   selectedTile = null;
   registrationStep = null;
   el('registration-confirm').checked = false;
+  setSetupExpanded(true);
   confirmedTiles.clear();
   status('plan-message');
   status('export-message');
   renderPlan();
+}
+
+function setSetupExpanded(expanded) {
+  const button = el('setup-toggle');
+  button.setAttribute('aria-expanded', String(expanded));
+  button.textContent = expanded ? 'Hide job setup' : 'Edit job setup';
 }
 
 async function loadSource(reader) {
@@ -149,6 +156,7 @@ function renderExport() {
   if (!tile) return;
   const pending = registrationStep && (tile.index !== registrationStep.index ||
     registrationStep.phase === 'setup' || registrationStep.phase === 'complete');
+  el('review').hidden = Boolean(pending);
   const seam = tile.seamEntries > 0;
   const clearance = inputs.clearance;
   const clearanceOk = Number.isFinite(clearance) && clearance > plan.stockTop &&
@@ -264,11 +272,15 @@ function renderRegistrationGuide(tile) {
   button.textContent = action;
   button.hidden = !action;
   button.disabled = confirm && !el('registration-confirm').checked;
+  button.classList.toggle('primary', active && phase === 'setup');
 }
 
 function renderPlan() {
   const tile = selectedTile;
   const bounds = program?.bounds;
+  const profile = settings.machines[Number(el('profiles').value)];
+  const size = inBounds(inputs.x) && inBounds(inputs.y) ? ` · ${display(inputs.x)} × ${distance(inputs.y)}` : '';
+  el('profile-summary').textContent = `${profile?.name ?? 'New machine'}${size}`;
   renderRegistrationRange();
   el('zero-legend').textContent = plan?.registration ? 'Registration hole / XY zero' : 'XY zero';
   el('measure').textContent = bounds
@@ -276,6 +288,7 @@ function renderPlan() {
     : 'Top view';
   el('entry-legend').hidden = !selectedTile?.seamEntries;
   el('steps').hidden = !tile;
+  el('setup-toggle').hidden = !tile;
   if (tile) {
     el('tiles').replaceChildren(...plan.tiles.map(next => {
       const button = document.createElement('button');
@@ -349,11 +362,11 @@ function drawPlan() {
   const maxY = Math.max(high[vertical], ...holes.map(hole => hole[vertical]));
   const plotLength = maxX - minX;
   const plotWidth = maxY - minY;
-  const plotW = Math.max(32, w - 86);
-  const plotH = Math.max(40, h - 100);
+  const plotW = Math.max(32, w - 76);
+  const plotH = Math.max(32, h - 73);
   const scale = Math.min(plotW / Math.max(plotLength, 1), plotH / Math.max(plotWidth, 1));
   const offsetX = (w - plotLength * scale) / 2;
-  const offsetY = (h + plotWidth * scale) / 2 + 6;
+  const offsetY = (h + plotWidth * scale) / 2 - 8;
   const project = point => [offsetX + (point[horizontal] - minX) * scale,
     offsetY - (point[vertical] - minY) * scale];
 
@@ -462,8 +475,8 @@ function drawPlan() {
     line(a, b, ruler);
     for (const [x, y] of [a, b]) line([x - 3, y + 3], [x + 3, y - 3], ruler);
   }
-  dimension([left, bottom + 24], [right, bottom + 24]);
-  text(`${horizontal.toUpperCase()}  ${distance(length)}`, (left + right) / 2, bottom + 42, ruler, 'center');
+  dimension([left, bottom + 19], [right, bottom + 19]);
+  text(`${horizontal.toUpperCase()}  ${distance(length)}`, (left + right) / 2, bottom + 35, ruler, 'center');
   if (width > 0) {
     dimension([left - 17, top], [left - 17, bottom]);
     ctx.save();
@@ -515,7 +528,13 @@ for (const id of Object.keys(inputs)) {
   });
 }
 el('axis').addEventListener('change', invalidate);
-el('alignment').addEventListener('change', invalidate);
+el('setup-toggle').addEventListener('click', event => {
+  setSetupExpanded(event.currentTarget.getAttribute('aria-expanded') !== 'true');
+});
+el('alignment').addEventListener('change', () => {
+  el('registration-fields').open = el('alignment').value === 'end-mill';
+  invalidate();
+});
 el('profiles').addEventListener('change', () => {
   const selection = el('profiles').value;
   applyProfile(selection);
@@ -558,11 +577,16 @@ el('preview').addEventListener('click', () => {
       status('plan-message', 'The toolpath fits this profile. Use the original file with the source origin.', true);
     } else {
       selectedTile = plan.tiles[0];
-      if (plan.registration) registrationStep = { index: 0, phase: 'setup' };
+      setSetupExpanded(false);
+      if (plan.registration) {
+        registrationStep = { index: 0, phase: 'setup' };
+        el('registration-fields').open = false;
+      }
       status('plan-message', `${plan.tiles.length} tiles along ${plan.axis.toUpperCase()}. Review the setup for each tile.`, true);
     }
     renderPlan();
   } catch (error) {
+    if (el('alignment').value === 'end-mill') el('registration-fields').open = true;
     status('plan-message', error.message);
   }
 });

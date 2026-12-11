@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Two stacked blue tiles">
+  <path d="M32 21 53 42 32 63 11 42Z" fill="#32A9DF"/>
+  <path d="M32 2 57 27 32 52 7 27Z" fill="#82D4ED" stroke="#237CA8" stroke-width="1.25" stroke-linejoin="round"/>
+  <path d="M32 12 47 27 32 42 17 27Z" fill="#237DC8"/>
+</svg>

@@ -1,14 +1,23 @@
 <style>
 /* Styles stay inside the ncSender dialog, which shares the host document. */
 #long-stock-tiling {
-  --paper: #f7f4ea;
-  --panel: #efeadd;
-  --ink: #1d302f;
-  --mute: #4b605d;
-  --rule: #afb5a6;
-  --green: #1b5045;
-  --wash: #dae7dc;
-  --accent: #963c28;
+  --paper: #ffffff;
+  --panel: #edf2f7;
+  --ink: #182c3d;
+  --mute: #395267;
+  --rule: #92a5b5;
+  --control-rule: #61788c;
+  --green: #095b51;
+  --wash: #d8ece8;
+  --accent: #a3291b;
+  --plot-background: #ffffff;
+  --plot-grid: #e1eaf1;
+  --plot-active: #00584e;
+  --plot-inactive: #536b82;
+  --plot-active-fill: #d8eee9;
+  --plot-inactive-fill: #edf2f7;
+  --plot-pick: #124f8a;
+  --plot-pick-fill: #bfdcf5;
   --mono: "Cascadia Mono", Consolas, monospace;
   box-sizing: border-box;
   width: min(940px, calc(100vw - 36px));
@@ -22,16 +31,17 @@
 #long-stock-tiling [hidden] { display: none !important; }
 #long-stock-tiling h1, #long-stock-tiling h2, #long-stock-tiling p { margin: 0; color: inherit; }
 #long-stock-tiling button, #long-stock-tiling select, #long-stock-tiling input {
-  min-width: 0; min-height: 32px; border: 1px solid var(--rule); border-radius: 2px; font: inherit;
+  min-width: 0; min-height: 32px; border: 1px solid var(--control-rule); border-radius: 2px; font: inherit;
   color: var(--ink); background: var(--paper); padding: 5px 8px;
 }
 #long-stock-tiling button { cursor: pointer; font-weight: 600; line-height: 1.2; }
 #long-stock-tiling button:hover:not(:disabled) { background: var(--wash); }
 #long-stock-tiling button:focus-visible, #long-stock-tiling input:focus-visible, #long-stock-tiling select:focus-visible,
-#long-stock-tiling summary:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
-#long-stock-tiling button:disabled { cursor: default; opacity: .48; }
+#long-stock-tiling summary:focus-visible, #long-stock-tiling canvas:focus-visible { outline: 2px solid var(--plot-pick); outline-offset: 2px; }
+#long-stock-tiling button:disabled { cursor: default; color: var(--mute); background: var(--panel); border-color: var(--rule); }
 #long-stock-tiling .primary { background: var(--green); border-color: var(--green); color: #fffdf4; }
 #long-stock-tiling .primary:hover:not(:disabled) { background: #123f36; }
+#long-stock-tiling .primary:disabled { background: #e5edf1; color: #415a68; border-color: var(--rule); }
 #long-stock-tiling .mast {
   background: var(--green); color: #fffdf4; padding: 7px 12px;
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -40,7 +50,7 @@
 #long-stock-tiling .units { display: flex; align-items: center; gap: 4px; }
 #long-stock-tiling .units button { color: #fffdf4; border-color: #8fad9f; background: transparent; min-width: 36px; }
 #long-stock-tiling .units button:hover:not(:disabled) { background: #346759; }
-#long-stock-tiling .units button[aria-pressed="true"] { color: var(--ink); background: var(--paper); }
+#long-stock-tiling .units button[aria-pressed="true"], #long-stock-tiling .units button:disabled { color: var(--ink); background: var(--paper); }
 #long-stock-tiling .layout { display: grid; grid-template-columns: 248px minmax(0, 1fr); }
 #long-stock-tiling .rail { border-right: 1px solid var(--rule); background: var(--panel); }
 #long-stock-tiling .setup-toggle { display: none; }
@@ -65,23 +75,32 @@
 #long-stock-tiling .sheet { min-width: 0; padding: 9px 12px 10px; }
 #long-stock-tiling .sheet-head { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin-bottom: 5px; }
 #long-stock-tiling .measure { font: 12px/1.4 var(--mono); color: var(--mute); }
-#long-stock-tiling .drawing { margin: 0; border: 1px solid var(--rule); background: #f3f0e3; }
-#long-stock-tiling canvas { display: block; height: clamp(150px, 23vh, 215px); width: 100%; }
+#long-stock-tiling .drawing { margin: 0; border: 1px solid var(--control-rule); background: var(--plot-background); }
+#long-stock-tiling .plot-controls { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px; padding: 4px 6px; background: var(--panel); border-bottom: 1px solid var(--rule); }
+#long-stock-tiling .plot-controls button { min-width: 32px; padding-inline: 7px; }
+#long-stock-tiling .plot-controls output { min-width: 50px; text-align: center; font: 600 13px/1.3 var(--mono); }
+#long-stock-tiling .plot-help { flex: 1; font-size: 12px; color: var(--mute); }
+#long-stock-tiling .plot-pan { display: flex; gap: 4px; }
+#long-stock-tiling canvas { display: block; height: clamp(165px, 25vh, 240px); width: 100%; }
 #long-stock-tiling canvas[data-pick] { cursor: crosshair; }
+#long-stock-tiling canvas[data-zoomed] { cursor: grab; touch-action: none; }
+#long-stock-tiling canvas[data-pick][data-zoomed] { cursor: crosshair; }
+#long-stock-tiling canvas[data-zoomed][data-dragging] { cursor: grabbing; }
 #long-stock-tiling figcaption {
   border-top: 1px solid var(--rule); display: flex; gap: 4px 10px; flex-wrap: wrap;
   align-items: center; padding: 4px 8px; color: var(--mute); font-size: 12px;
 }
-#long-stock-tiling .swatch { display: inline-block; width: 17px; margin-right: 5px; vertical-align: middle; border-top: 2px solid var(--green); }
+#long-stock-tiling .swatch { display: inline-block; width: 17px; margin-right: 5px; vertical-align: middle; border-top: 2px solid var(--plot-active); }
+#long-stock-tiling .swatch.other { border-color: var(--plot-inactive); }
 #long-stock-tiling .swatch.seam { border-top: 2px dashed var(--accent); }
 #long-stock-tiling .swatch.entry { height: 6px; width: 6px; border: 0; border-radius: 50%; background: var(--accent); }
 #long-stock-tiling .swatch.zero { height: 9px; width: 9px; border: 1px solid var(--green); border-radius: 50%; }
-#long-stock-tiling .swatch.pick { height: 9px; border: 1px dashed #346487; background: #dbe8f0; }
+#long-stock-tiling .swatch.pick { height: 9px; border: 1px dashed var(--plot-pick); background: var(--plot-pick-fill); }
 #long-stock-tiling .plan-controls { margin-top: 7px; }
 #long-stock-tiling .plan-action { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; }
 #long-stock-tiling .plan-action .message { margin: 0; }
 #long-stock-tiling .tile-list { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 6px; }
-#long-stock-tiling .tile-list button[aria-pressed="true"] { background: var(--wash); border-color: var(--green); color: var(--green); }
+#long-stock-tiling .tile-list button[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: var(--paper); }
 #long-stock-tiling .guide {
   display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px;
   padding: 7px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule);
@@ -197,9 +216,23 @@
         <span data-id="measure" class="measure">Top view</span>
       </div>
       <figure class="drawing">
-        <canvas data-id="canvas" role="img" aria-label="Toolpath and tile boundaries"></canvas>
+        <div class="plot-controls" data-id="plot-controls" role="group" aria-label="Preview zoom" hidden>
+          <span class="plot-help" id="long-stock-plot-help">Drag to pan when zoomed.</span>
+          <div class="plot-pan" data-id="plot-pan" role="group" aria-label="Pan preview" hidden>
+            <button type="button" data-pan-x="-1" data-pan-y="0" aria-label="Pan left">←</button>
+            <button type="button" data-pan-x="0" data-pan-y="1" aria-label="Pan up">↑</button>
+            <button type="button" data-pan-x="0" data-pan-y="-1" aria-label="Pan down">↓</button>
+            <button type="button" data-pan-x="1" data-pan-y="0" aria-label="Pan right">→</button>
+          </div>
+          <button type="button" data-id="zoom-out" aria-label="Zoom out">−</button>
+          <output data-id="zoom-level" aria-label="Zoom level">100%</output>
+          <button type="button" data-id="zoom-in" aria-label="Zoom in">+</button>
+          <button type="button" data-id="zoom-fit" aria-label="Fit whole toolpath">Fit</button>
+        </div>
+        <canvas data-id="canvas" role="img" aria-label="Toolpath and tile boundaries" aria-describedby="long-stock-plot-help"></canvas>
         <figcaption>
           <span><i class="swatch"></i>Selected toolpath</span>
+          <span data-id="other-legend" hidden><i class="swatch other"></i>Other tiles</span>
           <span><i class="swatch seam"></i>Tile seam</span>
           <span><i class="swatch zero"></i><span data-id="zero-legend">XY zero</span></span>
           <span data-id="pick-legend" hidden><i class="swatch pick"></i>First-hole area</span>
@@ -281,7 +314,8 @@
             <label class="confirm-seam"><input data-id="seam-confirm" type="checkbox"><span><strong>Confirm seam re-entry.</strong> My cutter can plunge at the marked points and depths.</span></label>
           </div>
           <div class="download-row">
-            <button type="button" class="primary" data-id="download" aria-describedby="long-stock-download-info">Download tile</button>
+            <button type="button" class="primary" data-id="load-tile" aria-describedby="long-stock-download-info">Load tile in ncSender</button>
+            <button type="button" data-id="download" aria-describedby="long-stock-download-info">Download G-code</button>
             <p class="muted" id="long-stock-download-info" data-id="download-info" role="status"></p>
           </div>
           <p data-id="export-message" class="message" role="status"></p>

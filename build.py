@@ -24,8 +24,12 @@ script = (ROOT / "dialog.js").read_text(encoding="utf-8")
     html + "\n<script>\n(() => {\n'use strict';\n" + engine + "\n" + script + "\n})();\n</script>\n",
     encoding="utf-8",
 )
+files = ["manifest.json", manifest["configUi"]]
+if icon := manifest.get("icon"):
+    (plugin / icon).write_bytes((ROOT / icon).read_bytes())
+    files.append(icon)
 archive = plugin.parent / f"{manifest['id']}_v{manifest['version']}.zip"
 with ZipFile(archive, "w", compression=ZIP_DEFLATED) as zip_file:
-    for filename in ("manifest.json", manifest["configUi"]):
+    for filename in files:
         zip_file.write(plugin / filename, f"{plugin.name}/{filename}")
 print(archive.relative_to(ROOT))

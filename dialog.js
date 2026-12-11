@@ -18,6 +18,12 @@ let selectedTile = null;
 let sourceRequest = 0;
 let registrationStep = null;
 let pickOnCanvas = null;
+let loadingTile = false;
+const zoomLevels = [1, 1.5, 2, 3, 4, 6, 8];
+const previewView = { level: 0, x: 0, y: 0, scale: 1 };
+let previewDrag = null;
+let skipPreviewClick = false;
+let previewFrame = 0;
 const confirmedTiles = new Set();
 
 const isInches = () => units === 'in';
@@ -117,6 +123,7 @@ async function loadSource(reader) {
   const ticket = ++sourceRequest;
   program = null;
   filename = '';
+  Object.assign(previewView, { level: 0, x: 0, y: 0 });
   invalidate();
   el('preview').disabled = true;
   el('source').textContent = 'Reading G-code…';
@@ -188,10 +195,11 @@ function renderExport() {
   if (pending) reason = 'Follow the registration guide to continue.';
   else if (!tile.feedCount && !plan.registration?.centers[tile.index + 1]) reason = 'No cuts assigned to this position.';
   else if (!clearanceOk) reason = 'Set clearance Z above the stock and at least as high as the source program.';
-  else if (seam && !hasFeed) reason = 'Enter a seam plunge feed, then confirm seam re-entry to download.';
-  else if (seam && !confirmedTiles.has(tile.index)) reason = 'Check “Confirm seam re-entry” to enable download.';
-  el('download').textContent = `Download tile ${tile.index + 1}`;
-  el('download').disabled = Boolean(reason);
+  else if (seam && !hasFeed) reason = 'Enter a seam plunge feed, then confirm seam re-entry.';
+  else if (seam && !confirmedTiles.has(tile.index)) reason = 'Check “Confirm seam re-entry” to use this tile.';
+  el('load-tile').textContent = loadingTile ? 'Loading tile…' : `Load tile ${tile.index + 1} in ncSender`;
+  el('load-tile').disabled = Boolean(reason) || loadingTile;
+  el('download').disabled = Boolean(reason) || loadingTile;
   el('download-info').textContent = reason || tileFile(tile);
 }
 
@@ -292,11 +300,11 @@ function renderRegistrationGuide(tile) {
     title += ' · Run the tile';
     summary = next ? `Next registration hole at ${formatPoint(next)}.` : 'This is the final tile.';
     instructions = [
-      'Download the file, load it in ncSender, and inspect and dry-run it before cutting.',
+      'Load the tile in ncSender, then inspect and dry-run it before cutting.',
       next ? 'The file mills the next hole, runs the tile, then parks at XY zero with Z raised and the spindle off.'
         : 'Run the file and wait for the spindle to stop.'
     ];
-    if (phase === 'downloaded') action = 'Tile finished';
+    if (phase === 'prepared') action = 'Tile finished';
   }
   el('registration-title').textContent = title;
   el('registration-summary').textContent = summary;
@@ -310,7 +318,7 @@ function renderRegistrationGuide(tile) {
   const button = el('registration-action');
   button.textContent = action;
   button.hidden = !action;
-  button.disabled = confirm && !el('registration-confirm').checked;
+  button.disabled = (confirm && !el('registration-confirm').checked) || loadingTile;
   button.classList.toggle('primary', active && phase === 'setup');
 }
 
@@ -326,6 +334,7 @@ function renderPlan() {
     ? `X ${display(bounds.max.x - bounds.min.x, 2)} × Y ${display(bounds.max.y - bounds.min.y, 2)} ${units}`
     : 'Top view';
   el('entry-legend').hidden = !selectedTile?.seamEntries;
+  el('other-legend').hidden = !selectedTile || plan.tiles.length < 2;
   el('steps').hidden = !tile;
   el('setup-toggle').hidden = !tile;
   if (tile) {
@@ -384,14 +393,26 @@ function drawPlan() {
   pickOnCanvas = null;
   canvas.removeAttribute('data-pick');
   el('pick-legend').hidden = true;
+  const zoom = zoomLevels[previewView.level];
+  const zoomed = previewView.level > 0;
+  canvas.toggleAttribute('data-zoomed', zoomed);
+  el('plot-controls').hidden = !program;
+  el('plot-pan').hidden = !zoomed;
+  el('zoom-out').disabled = !zoomed;
+  el('zoom-fit').disabled = !zoomed;
+  el('zoom-in').disabled = previewView.level === zoomLevels.length - 1;
+  const percentage = `${zoom * 100}%`;
+  if (el('zoom-level').textContent !== percentage) el('zoom-level').textContent = percentage;
   if (!w || !h) return;
   const tileAxis = plan?.axis ?? 'x';
   const tilesAlongY = tileAxis === 'y';
-  const ink = '#1b5045';
-  const rust = '#963c28';
-  const ruler = '#5c6c62';
-  const grid = '#e0ddcf';
-  const paper = '#f3f0e3';
+  const colors = getComputedStyle(root);
+  const color = name => colors.getPropertyValue(`--${name}`).trim();
+  const ink = color('plot-active');
+  const rust = color('accent');
+  const ruler = color('mute');
+  const grid = color('plot-grid');
+  const paper = color('plot-background');
   const bounds = program?.bounds;
   const low = bounds?.min ?? { x: 0, y: 0 };
   const high = bounds?.max ?? { x: 900, y: 290 };
@@ -410,9 +431,16 @@ function drawPlan() {
   const plotHeight = maxY - minY;
   const plotW = Math.max(32, w - (tilesAlongY ? 120 : 76));
   const plotH = Math.max(32, h - 73);
-  const scale = Math.min(plotW / Math.max(plotWidth, 1), plotH / Math.max(plotHeight, 1));
-  const offsetX = (w - plotWidth * scale) / 2;
-  const offsetY = (h + plotHeight * scale) / 2 - 8;
+  const scale = Math.min(plotW / Math.max(plotWidth, 1), plotH / Math.max(plotHeight, 1)) * zoom;
+  previewView.scale = scale;
+  const clampPan = (pan, span, viewport) => {
+    const limit = Math.max(0, (span - viewport / scale) / 2);
+    return Math.max(-limit, Math.min(limit, pan));
+  };
+  previewView.x = zoomed ? clampPan(previewView.x, plotWidth, plotW) : 0;
+  previewView.y = zoomed ? clampPan(previewView.y, plotHeight, plotH) : 0;
+  const offsetX = (w - plotWidth * scale) / 2 - previewView.x * scale;
+  const offsetY = (h + plotHeight * scale) / 2 - 8 + previewView.y * scale;
   const screenX = x => offsetX + (x - minX) * scale;
   const screenY = y => offsetY - (y - minY) * scale;
   const project = point => [screenX(point.x), screenY(point.y)];
@@ -421,32 +449,32 @@ function drawPlan() {
     ctx.moveTo(...a);
     ctx.lineTo(...b);
   };
-  const line = (a, b, color, dash = []) => {
+  const line = (a, b, color, dash = [], weight = 1) => {
     ctx.strokeStyle = color;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = weight;
     ctx.setLineDash(dash);
     ctx.beginPath();
     segment(a, b);
     ctx.stroke();
     ctx.setLineDash([]);
   };
-  const target = (x, y, color, radius = 5) => {
+  const target = (x, y, color, radius = 6) => {
     ctx.fillStyle = paper;
     ctx.strokeStyle = color;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.7;
     ctx.beginPath();
     ctx.arc(x, y, radius, 0, 2 * Math.PI);
     ctx.fill();
     ctx.stroke();
-    line([x - radius - 2, y], [x + radius + 2, y], color);
-    line([x, y - radius - 2], [x, y + radius + 2], color);
+    line([x - radius - 2, y], [x + radius + 2, y], color, [], 1.5);
+    line([x, y - radius - 2], [x, y + radius + 2], color, [], 1.5);
   };
   const text = (label, x, y, color = ruler, align = 'left') => {
     ctx.fillStyle = color;
     ctx.textAlign = align;
     ctx.fillText(label, x, y);
   };
-  ctx.font = '11px Consolas, monospace';
+  ctx.font = '600 12px Consolas, monospace';
   for (let x = 10.5; x < w; x += 16) line([x, 0], [x, h], grid);
   for (let y = 9.5; y < h; y += 16) line([0, y], [w, y], grid);
   const [left, bottom] = project(low);
@@ -455,7 +483,7 @@ function drawPlan() {
   const top = Math.min(bottom - 2, toolpathTop);
 
   if (!bounds) {
-    ctx.fillStyle = '#e6e7d7';
+    ctx.fillStyle = color('plot-active-fill');
     ctx.fillRect(left, top, right - left, bottom - top);
     ctx.strokeStyle = ruler;
     ctx.strokeRect(left, top, right - left, bottom - top);
@@ -482,7 +510,7 @@ function drawPlan() {
       : [screenX(start), top, Math.max(screenX(start) + 1, screenX(end)), bottom];
     const tileWidth = tileRight - tileLeft;
     const tileHeight = tileBottom - tileTop;
-    ctx.fillStyle = active ? '#dce7d9' : '#ece8da';
+    ctx.fillStyle = color(active ? 'plot-active-fill' : 'plot-inactive-fill');
     ctx.fillRect(tileLeft, tileTop, tileWidth, tileHeight);
     if (plan && tilesAlongY && tileHeight > 16) {
       text(`TILE ${i + 1}`, right + 10, (tileTop + tileBottom) / 2 + 4, active ? ink : ruler);
@@ -495,18 +523,19 @@ function drawPlan() {
   for (const seam of seams) {
     if (tilesAlongY) {
       const y = screenY(seam);
-      line([left - 6, y], [right + 5, y], rust, [4, 4]);
+      line([left - 6, y], [right + 5, y], rust, [6, 4], 2);
     } else {
       const x = screenX(seam);
-      line([x, top - 6], [x, bottom + 5], rust, [4, 4]);
+      line([x, top - 6], [x, bottom + 5], rust, [6, 4], 2);
     }
   }
   if (area) {
     const [bandLeft, bandBottom] = project(area.low);
     const [bandRight, bandTop] = project(area.shownHigh);
-    ctx.fillStyle = 'rgba(106, 161, 196, .32)';
+    ctx.fillStyle = color('plot-pick-fill');
     ctx.fillRect(bandLeft, bandTop, bandRight - bandLeft, bandBottom - bandTop);
-    ctx.strokeStyle = '#346487';
+    ctx.strokeStyle = color('plot-pick');
+    ctx.lineWidth = 1.7;
     ctx.setLineDash([4, 2]);
     ctx.strokeRect(bandLeft, bandTop, bandRight - bandLeft, bandBottom - bandTop);
     ctx.setLineDash([]);
@@ -537,16 +566,19 @@ function drawPlan() {
         else { ctx.moveTo(a[0] + 1.5, a[1]); ctx.arc(...a, 1.5, 0, 2 * Math.PI); }
       }
     }
-    ctx.strokeStyle = path.active ? ink : '#8e9a8f';
-    ctx.lineWidth = path.active ? 1.25 : 1;
+    ctx.strokeStyle = path.active ? ink : color('plot-inactive');
+    ctx.lineWidth = path.active ? 2.25 : 1.6;
     ctx.stroke();
   }
   for (const run of selectedTile?.runs ?? []) if (run.seamEntry) {
     const [x, y] = project(run.entry);
     ctx.fillStyle = rust;
     ctx.beginPath();
-    ctx.arc(x, y, 2.7, 0, 2 * Math.PI);
+    ctx.arc(x, y, 3.5, 0, 2 * Math.PI);
     ctx.fill();
+    ctx.strokeStyle = paper;
+    ctx.lineWidth = 1;
+    ctx.stroke();
   }
   const targets = holes.length ? holes : plan?.tiles.map(tile => tile.origin) ?? [];
   targets.forEach((point, index) => {
@@ -560,19 +592,38 @@ function drawPlan() {
     line(a, b, ruler);
     for (const [x, y] of [a, b]) line([x - 3, y + 3], [x + 3, y - 3], ruler);
   }
-  dimension([left, bottom + 19], [right, bottom + 19]);
-  text(`X  ${distance(spanX)}`, (left + right) / 2, bottom + 35, ruler, 'center');
-  if (spanY > 0) {
-    dimension([left - 17, top], [left - 17, bottom]);
-    ctx.save();
-    ctx.translate(left - 26, (top + bottom) / 2);
-    ctx.rotate(-Math.PI / 2);
-    text(`Y  ${distance(spanY)}`, 0, 0, ruler, 'center');
-    ctx.restore();
+  if (!zoomed) {
+    dimension([left, bottom + 19], [right, bottom + 19]);
+    text(`X  ${distance(spanX)}`, (left + right) / 2, bottom + 35, ruler, 'center');
+    if (spanY > 0) {
+      dimension([left - 17, top], [left - 17, bottom]);
+      ctx.save();
+      ctx.translate(left - 26, (top + bottom) / 2);
+      ctx.rotate(-Math.PI / 2);
+      text(`Y  ${distance(spanY)}`, 0, 0, ruler, 'center');
+      ctx.restore();
+    }
   }
   const registrationDescription = `${holes.length ? ` ${holes.length} numbered registration holes.` : ''}` +
     (area ? ' A blue strip indicates permissible first-hole positions. Coordinates can be entered manually below.' : '');
   canvas.setAttribute('aria-label', `Top view of a ${distance(spanX)} by ${distance(spanY)} toolpath. ${plan?.tiles.length ?? 0} planned tiles.${registrationDescription} X increases to the right. Y increases upward.`);
+}
+
+function setPreviewLevel(level) {
+  previewView.level = Math.max(0, Math.min(zoomLevels.length - 1, level));
+  drawPlan();
+}
+
+function canvasPosition(event) {
+  const canvas = event.currentTarget;
+  const { left, top, width, height } = canvas.getBoundingClientRect();
+  return { x: (event.clientX - left) * canvas.clientWidth / width,
+    y: (event.clientY - top) * canvas.clientHeight / height };
+}
+
+function markTilePrepared(preparedPlan, tile) {
+  if (plan !== preparedPlan || !registrationStep || registrationStep.index !== tile.index) return;
+  registrationStep.phase = 'prepared';
 }
 
 el('browse').addEventListener('click', () => el('file').click());
@@ -622,11 +673,52 @@ el('alignment').addEventListener('change', () => {
   if (el('registration-fields').open) el('hole-settings').open = Boolean(program) && !inBounds(inputs['hole-feed']);
   invalidate();
 });
+el('zoom-in').addEventListener('click', () => setPreviewLevel(previewView.level + 1));
+el('zoom-out').addEventListener('click', () => setPreviewLevel(previewView.level - 1));
+el('zoom-fit').addEventListener('click', () => setPreviewLevel(0));
+for (const button of el('plot-pan').querySelectorAll('button')) {
+  button.addEventListener('click', () => {
+    previewView.x += Number(button.dataset.panX) * 40 / previewView.scale;
+    previewView.y += Number(button.dataset.panY) * 40 / previewView.scale;
+    drawPlan();
+  });
+}
+el('canvas').addEventListener('pointerdown', event => {
+  if (!event.isPrimary || event.button !== 0) return;
+  skipPreviewClick = false;
+  if (previewView.level) previewDrag = { ...canvasPosition(event), id: event.pointerId, moved: false };
+});
+el('canvas').addEventListener('pointermove', event => {
+  if (previewDrag?.id !== event.pointerId) return;
+  const point = canvasPosition(event);
+  const dx = point.x - previewDrag.x;
+  const dy = point.y - previewDrag.y;
+  if (!previewDrag.moved) {
+    if (Math.hypot(dx, dy) < 5) return;
+    previewDrag.moved = true;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.setAttribute('data-dragging', '');
+  }
+  previewView.x -= dx / previewView.scale;
+  previewView.y += dy / previewView.scale;
+  Object.assign(previewDrag, point);
+  if (!previewFrame) previewFrame = requestAnimationFrame(() => {
+    previewFrame = 0;
+    if (root.isConnected) drawPlan();
+  });
+});
+for (const type of ['pointerup', 'pointercancel', 'pointerleave']) {
+  el('canvas').addEventListener(type, event => {
+    if (previewDrag?.id !== event.pointerId || (type === 'pointerleave' && previewDrag.moved)) return;
+    skipPreviewClick = previewDrag.moved;
+    previewDrag = null;
+    event.currentTarget.removeAttribute('data-dragging');
+  });
+}
 el('canvas').addEventListener('click', event => {
-  if (!pickOnCanvas) return;
-  const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
-  const point = pickOnCanvas((event.clientX - left) * event.currentTarget.clientWidth / width,
-    (event.clientY - top) * event.currentTarget.clientHeight / height);
+  if (!pickOnCanvas || skipPreviewClick) return;
+  const { x, y } = canvasPosition(event);
+  const point = pickOnCanvas(x, y);
   if (!point) {
     status('pick-message', 'Choose a point inside the blue strip.');
     return;
@@ -706,12 +798,13 @@ el('preview').addEventListener('click', () => {
 });
 el('registration-confirm').addEventListener('change', () => renderRegistrationGuide(selectedTile));
 el('registration-action').addEventListener('click', () => {
+  if (loadingTile) return;
   const step = registrationStep;
   if (selectedTile.index !== step.index) {
     selectedTile = plan.tiles[step.index];
   } else if (step.phase === 'setup') {
     step.phase = 'ready';
-  } else if (step.phase === 'downloaded') {
+  } else if (step.phase === 'prepared') {
     const next = plan.tiles[step.index + 1];
     if (next) {
       step.index = next.index;
@@ -732,6 +825,35 @@ el('seam-confirm').addEventListener('change', () => {
   status('export-message');
   renderExport();
 });
+el('load-tile').addEventListener('click', async () => {
+  if (el('load-tile').disabled || loadingTile) return;
+  const tile = selectedTile;
+  const loadingPlan = plan;
+  try {
+    const content = exportTile(loadingPlan, tile.index, { clearance: inputs.clearance, seamFeed: inputs['seam-feed'] });
+    const filename = tileFile(tile);
+    loadingTile = true;
+    status('export-message');
+    if (registrationStep) renderRegistrationGuide(selectedTile);
+    renderExport();
+    const response = await fetch('/api/gcode-files/load-temp', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filename, content }),
+      signal: AbortSignal.timeout(30000)
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || result?.success !== true) {
+      throw new Error(typeof result?.error === 'string' ? result.error : `ncSender returned HTTP ${response.status}.`);
+    }
+    markTilePrepared(loadingPlan, tile);
+    status('export-message', `Tile ${tile.index + 1} loaded. Inspect and dry-run it in ncSender before machining.`, true);
+  } catch (error) {
+    status('export-message', `Could not load tile ${tile.index + 1}. ${error.message}`);
+  } finally {
+    loadingTile = false;
+    if (registrationStep && selectedTile) renderRegistrationGuide(selectedTile);
+    renderExport();
+  }
+});
 el('download').addEventListener('click', () => {
   if (el('download').disabled) return;
   try {
@@ -744,10 +866,8 @@ el('download').addEventListener('click', () => {
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    if (registrationStep) {
-      registrationStep.phase = 'downloaded';
-      renderRegistrationGuide(selectedTile);
-    }
+    markTilePrepared(plan, selectedTile);
+    if (registrationStep) renderRegistrationGuide(selectedTile);
     status('export-message', 'Tile downloaded. Preview and dry-run it in ncSender before machining.', true);
   } catch (error) {
     status('export-message', error.message);

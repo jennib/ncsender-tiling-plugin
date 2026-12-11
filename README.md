@@ -4,7 +4,11 @@ Plan and export a long CNC job as separate, single-axis tiles. Use a file from d
 
 ## Install
 
-Run `python build.py` from the repository root to generate the installation ZIP in `dist/`. In ncSender, open **Settings → Plugin Manager**, choose **Install from a ZIP file**, and select the generated ZIP. Enable **Long Stock Tiling**, then open it from the **Plugins** tab in the console area. The package targets ncSender 2.0.368 or newer.
+Long Stock Tiling requires ncSender 2.0.368 or newer.
+
+1. Open the [latest release](https://github.com/jennib/ncsender-tiling-plugin/releases/latest). Under **Assets**, download `app.rapidcam.woodworking-tiler_v<version>.zip`.
+2. In ncSender, open **Settings → Plugin Manager**, choose **Install from a ZIP file**, and select the downloaded ZIP.
+3. Enable **Long Stock Tiling** in Plugin Manager, then open it from the **Plugins** tab in the console area.
 
 ## Tile a job
 

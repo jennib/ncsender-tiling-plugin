@@ -1,0 +1,86 @@
+name: Release plugin ZIP
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - manifest.json
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: plugin-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Read release version and asset name
+        id: plugin
+        run: |
+          node --input-type=module <<'NODE' >> "$GITHUB_OUTPUT"
+          import { readFileSync } from 'node:fs';
+
+          const { id, version } = JSON.parse(readFileSync('manifest.json', 'utf8'));
+          if (typeof id !== 'string' || !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(id)) {
+            throw new Error('The manifest must specify a reverse-domain plugin ID.');
+          }
+          if (typeof version !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) {
+            throw new Error('The manifest version must be in MAJOR.MINOR.PATCH format.');
+          }
+          console.log(`tag=v${version}`);
+          console.log(`zip=dist/${id}_v${version}.zip`);
+          NODE
+      - name: Run tests
+        run: npm test
+      - name: Build and verify the installation ZIP
+        env:
+          ZIP: ${{ steps.plugin.outputs.zip }}
+        run: |
+          python build.py
+          python -m zipfile --test "$ZIP"
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plugin.outputs.tag }}
+          ZIP: ${{ steps.plugin.outputs.zip }}
+        run: |
+          if assets=$(gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null); then
+            if grep -Fxq -- "${ZIP##*/}" <<< "$assets"; then
+              echo "$TAG already has its installation ZIP."
+              exit 0
+            fi
+            echo "::error::Release $TAG exists without the expected installation ZIP."
+            exit 1
+          fi
+
+          # GitHub ignores --target for an existing tag. Check where it points before publishing.
+          refs=$(git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}")
+          if [[ -n "$refs" ]]; then
+            tagged_commit=$(awk 'END { print $1 }' <<< "$refs")
+            if [[ "$tagged_commit" != "$GITHUB_SHA" ]]; then
+              echo "::error::Tag $TAG points at a different commit. Bump the manifest version."
+              exit 1
+            fi
+          fi
+
+          gh release create "$TAG" "$ZIP" \
+            --target "$GITHUB_SHA" \
+            --title "Long Stock Tiling $TAG" \
+            --notes 'Install the attached ZIP from Settings → Plugin Manager in ncSender.'
